@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clínica Digital - Panel Médico</title>
+    <!-- Carga de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Carga de Lucide Icons (Íconos limpios y profesionales) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Definiciones de Tailwind y fuentes */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        :root {
+            --color-primary: #06B6D4; /* Azul Cian para acento */
+            --color-text: #1F2937; /* Gris Oscuro */
+            --color-bg-soft: #F9FAFB; /* Gris suave */
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--color-bg-soft);
+        }
+        /* Estilo para simular layout de escritorio/tablet */
+        #app-container {
+            display: flex;
+            min-height: 100vh;
+        }
+        /* Estilo para la barra de navegación lateral */
+        #sidebar {
+            width: 256px; /* 64 en Tailwind */
+            min-width: 256px;
+        }
+        /* Scrollbar discreto */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background-color: rgba(0, 0, 0, 0.1);
+            border-radius: 3px;
+        }
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <div id="app-container" class="antialiased">
+
+        <!-- BARRA DE NAVEGACIÓN LATERAL PERSISTENTE -->
+        <aside id="sidebar" class="bg-white shadow-lg p-4 flex flex-col justify-between">
+            <div>
+                <h1 class="text-xl font-bold text-cyan-500 mb-8">Clínica.io</h1>
+                <nav>
+                    <a href="#" data-screen="1" class="nav-link flex items-center p-3 rounded-lg transition-colors duration-150 hover:bg-gray-100 mb-2 font-medium bg-gray-100 text-cyan-500">
+                        <i data-lucide="home" class="w-5 h-5 mr-3"></i>
+                        Inicio
+                    </a>
+                    <a href="#" data-screen="7" class="nav-link flex items-center p-3 rounded-lg transition-colors duration-150 hover:bg-gray-100 mb-2 font-medium text-gray-600">
+                        <i data-lucide="bell" class="w-5 h-5 mr-3"></i>
+                        Derivaciones & Seguimientos
+                        <span id="pending-count" class="ml-auto bg-red-500 text-white text-xs font-semibold px-2 py-0.5 rounded-full">3</span>
+                    </a>
+                    <a href="#" data-screen="8" class="nav-link flex items-center p-3 rounded-lg transition-colors duration-150 hover:bg-gray-100 mb-2 font-medium text-gray-600">
+                        <i data-lucide="users" class="w-5 h-5 mr-3"></i>
+                        Lista de Pacientes
+                    </a>
+                </nav>
+            </div>
+            <div class="mt-8 pt-4 border-t border-gray-200">
+                <div class="flex items-center p-3">
+                    <i data-lucide="user-circle" class="w-8 h-8 mr-3 text-gray-500"></i>
+                    <div>
+                        <p class="font-semibold">Dr. J. Hernández</p>
+                        <p class="text-xs text-gray-500">Clínico</p>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ÁREA DE CONTENIDO PRINCIPAL -->
+        <main id="main-content" class="flex-1 p-8 custom-scroll overflow-y-auto">
+            <!-- Los contenidos de las pantallas se renderizarán aquí -->
+            <h2 id="screen-title" class="text-3xl font-bold text-gray-800 mb-6">Bienvenido / Pacientes de Hoy</h2>
+            <div id="screen-content">
+                <!-- Contenido de la Pantalla 1 (Dashboard) - Por defecto -->
+            </div>
+        </main>
+
+        <!-- MODAL 4/5/8: Gestión de Flujo Condicional o Detalle de Paciente -->
+        <div id="flow-modal" class="fixed inset-0 bg-gray-900 bg-opacity-50 z-50 hidden items-center justify-center">
+            <div id="modal-content" class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-lg">
+                <!-- Contenido dinámico del modal (Seguimiento, Derivación o Detalle) -->
+            </div>
+        </div>
+        
+        <!-- SNACKBAR/TOAST para mensajes de éxito/error -->
+        <div id="snackbar-container" class="fixed bottom-6 right-6 z-50 space-y-3">
+            <!-- Toasts se inyectarán aquí -->
+        </div>
+
+    </div>
+
+    <script>
+        // Inicializar Lucide Icons
+        lucide.createIcons();
+
+        // --- CONSTANTES Y ESTADO ---
+        const $ = selector => document.querySelector(selector);
+        const $$ = selector => document.querySelectorAll(selector);
+
+        const state = {
+            currentScreen: 1,
+            // Estado de Isaac Newton (Usado en P2/P3 como paciente en consulta)
+            patient: {
+                id: 'P9876',
+                name: 'Isaac Newton',
+                age: 84,
+                dob: '04/01/1643',
+                dni: '00000001-K',
+                bloodType: 'O+',
+                allergies: ['Penicilina', 'Mariscos'],
+                consultations: [
+                    { date: '2025-09-10', dx: 'Hipertensión Leve', treatment: 'Dieta y ejercicio', obs: 'Paciente reporta estrés laboral.' },
+                    { date: '2025-06-25', dx: 'Gripe Estacional', treatment: 'Paracetamol 500mg', obs: 'Caso común de gripe, se recomienda reposo.' }
+                ],
+                medication: ['Aspirina (uso diario)'],
+            },
+            // Lista completa de pacientes (Mock data para P8)
+            allPatients: [ 
+                { id: 'P9876', name: 'Isaac Newton', age: 84, dob: '04/01/1643', dni: '00000001-K', bloodType: 'O+', allergies: ['Penicilina', 'Mariscos'], consultations: [{ date: '2025-09-10', dx: 'Hipertensión Leve' }], medication: ['Aspirina'] },
+                { id: 'P0001', name: 'Albert Einstein', age: 76, dob: '14/03/1879', dni: '00000002-E', bloodType: 'A-', allergies: ['Ninguna'], consultations: [{ date: '2025-10-01', dx: 'Estrés Crónico' }], medication: ['Vitaminas'] },
+                { id: 'P0002', name: 'Marie Curie', age: 66, dob: '07/11/1867', dni: '00000003-C', bloodType: 'B+', allergies: ['Níquel'], consultations: [{ date: '2025-09-28', dx: 'Anemia Leve' }], medication: ['Hierro'] },
+                { id: 'P0003', name: 'Nikola Tesla', age: 86, dob: '10/07/1856', dni: '00000004-T', bloodType: 'AB+', allergies: ['Látex'], consultations: [{ date: '2025-09-15', dx: 'Insomnio' }], medication: ['Sedantes'] }
+            ],
+            flow: {
+                indicateFollowUp: false,
+                requireReferral: false,
+                isEmergency: false,
+            },
+            pendingDerivations: 3
+        };
+
+        const screens = {
+            1: { title: 'Bienvenido / Pacientes de Hoy', render: renderDashboard },
+            2: { title: 'Ficha Médica: Isaac Newton', render: renderPatientFile },
+            3: { title: 'Registro de Atención y Diagnóstico', render: renderConsultationForm },
+            6: { title: 'Atención de Emergencia', render: renderEmergencyFlow },
+            7: { title: 'Historial de Derivaciones y Seguimientos', render: renderActiveManagement },
+            8: { title: 'Gestión de Todos los Pacientes', render: renderAllPatients }, // Nueva Pantalla 8
+        };
+
+        // --- CORE UI/NAVIGATOR FUNCTIONS ---
+
+        /**
+         * Navega a una pantalla específica y actualiza el estado y la UI.
+         * @param {number} screenId - ID de la pantalla a mostrar.
+         */
+        function navigateTo(screenId) {
+            state.currentScreen = screenId;
+            const screen = screens[screenId];
+
+            if (!screen) {
+                console.error('Screen not found:', screenId);
+                return;
+            }
+
+            // Actualizar título y contenido principal
+            $('#screen-title').textContent = screen.title;
+            $('#screen-content').innerHTML = screen.render();
+
+            // Actualizar enlaces de navegación
+            $$('.nav-link').forEach(link => {
+                link.classList.remove('bg-gray-100', 'text-cyan-500');
+                link.classList.add('text-gray-600');
+                if (parseInt(link.dataset.screen) === screenId) {
+                    link.classList.add('bg-gray-100', 'text-cyan-500');
+                    link.classList.remove('text-gray-600');
+                }
+            });
+
+            // Re-renderizar iconos de Lucide
+            lucide.createIcons();
+        }
+        
+        /**
+         * Navega a la ficha de un paciente específico (P2)
+         * Actualiza el estado del paciente actual.
+         * @param {string} patientId - ID del paciente.
+         */
+        function navigateToPatientFile(patientId) {
+            const patientData = state.allPatients.find(p => p.id === patientId);
+            if (patientData) {
+                state.patient = patientData;
+                // Ajustar el título de la P2 para reflejar el paciente correcto
+                screens[2].title = `Ficha Médica: ${patientData.name}`;
+                navigateTo(2);
+            } else {
+                showToast(`Paciente con ID ${patientId} no encontrado.`, 'error');
+            }
+        }
+
+
+        /**
+         * Muestra un mensaje temporal (Snackbar/Toast).
+         * @param {string} message - Mensaje a mostrar.
+         * @param {('success'|'error')} type - Tipo de mensaje para color.
+         * @param {boolean} persistent - Si el toast debe ser cerrado manualmente.
+         */
+        function showToast(message, type = 'success', persistent = false) {
+            const colors = {
+                success: { bg: 'bg-green-600', icon: 'check-circle' },
+                error: { bg: 'bg-red-600', icon: 'alert-triangle' }
+            };
+            const { bg, icon } = colors[type];
+
+            const toast = document.createElement('div');
+            toast.className = `p-4 rounded-lg shadow-lg text-white ${bg} flex items-center transition-opacity duration-300 opacity-0`;
+            toast.innerHTML = `
+                <i data-lucide="${icon}" class="w-5 h-5 mr-3 flex-shrink-0"></i>
+                <span>${message}</span>
+                ${persistent ? '<button class="ml-4 text-white hover:text-gray-100" onclick="this.closest(\'div\').remove()"><i data-lucide="x" class="w-4 h-4"></i></button>' : ''}
+            `;
+            $('#snackbar-container').appendChild(toast);
+            lucide.createIcons();
+
+            // Animación de entrada
+            setTimeout(() => toast.classList.remove('opacity-0'), 10);
+
+            if (!persistent) {
+                setTimeout(() => {
+                    toast.classList.add('opacity-0');
+                    setTimeout(() => toast.remove(), 300);
+                }, 5000);
+            }
+        }
+
+        // --- PANTALLA 1: DASHBOARD ---
+        function renderDashboard() {
+            // Actualizar conteo de pendientes en la sidebar
+            $('#pending-count').textContent = state.pendingDerivations > 0 ? state.pendingDerivations : '';
+            $('#pending-count').classList.toggle('hidden', state.pendingDerivations === 0);
+
+            return `
+                <!-- Encabezado y Resumen -->
+                <div class="mb-8">
+                    <p class="text-sm text-gray-500">${new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+                </div>
+
+                <!-- Notificaciones y Pendientes -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="bg-cyan-500 text-white p-6 rounded-xl shadow-md">
+                        <i data-lucide="clipboard-list" class="w-6 h-6 mb-2"></i>
+                        <p class="text-3xl font-bold">${state.pendingDerivations}</p>
+                        <p>Derivaciones Pendientes</p>
+                        <button onclick="navigateTo(7)" class="text-xs font-semibold mt-2 underline opacity-80 hover:opacity-100">Ver Gestión</button>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-md">
+                        <i data-lucide="clock" class="w-6 h-6 mb-2 text-gray-500"></i>
+                        <p class="text-3xl font-bold">5</p>
+                        <p class="text-gray-500">Consultas Restantes Hoy</p>
+                    </div>
+                    <div class="bg-red-100 p-6 rounded-xl shadow-md">
+                        <i data-lucide="alert-triangle" class="w-6 h-6 mb-2 text-red-500"></i>
+                        <p class="text-sm font-semibold text-red-500">Flujo de Emergencia</p>
+                        <button onclick="navigateTo(6)" class="mt-2 w-full bg-red-500 text-white font-semibold py-2 rounded-lg hover:bg-red-600 transition duration-200">
+                            Activar Turno de Emergencia
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-xl font-semibold">Pacientes Agendados para Hoy</h3>
+                        <input type="text" id="patient-search" placeholder="Buscar paciente por nombre/DNI..." class="p-2 border border-gray-300 rounded-lg w-1/3">
+                    </div>
+                    
+                    <!-- Lista de Pacientes (usa el mock de allPatients) -->
+                    <ul class="divide-y divide-gray-200">
+                        ${state.allPatients.slice(0, 3).map((p, index) => renderPatientCard(p, index)).join('')}
+                    </ul>
+                </div>
+            `;
+        }
+
+        function renderPatientCard(p, index) {
+            // Mock time for dashboard view
+            const mockTime = ['09:00 AM', '10:30 AM', '11:00 AM', '11:30 AM'];
+            const time = p.time || mockTime[index % mockTime.length];
+            return `
+                <li class="flex items-center justify-between py-4 hover:bg-gray-50 transition duration-150 p-2 rounded-lg">
+                    <div class="flex items-center">
+                        <div class="bg-gray-200 w-10 h-10 rounded-full flex items-center justify-center font-bold text-gray-600 mr-4">${p.name.charAt(0)}</div>
+                        <div>
+                            <p class="font-semibold">${p.name}</p>
+                            <p class="text-sm text-gray-500">${p.age} años | ${time}</p>
+                        </div>
+                    </div>
+                    <button onclick="navigateToPatientFile('${p.id}')" class="bg-cyan-500 text-white text-sm font-semibold px-4 py-2 rounded-full shadow-md hover:bg-cyan-600 transition duration-200">
+                        Iniciar Consulta
+                    </button>
+                </li>
+            `;
+        }
+
+
+        // --- PANTALLA 2: FICHA MÉDICA (PRE-CONSULTA) ---
+        function renderPatientFile() {
+            // Asegura que los datos mostrados son del paciente actualmente seleccionado en state.patient
+            const patient = state.patient;
+            $('#screen-title').textContent = `Ficha Médica: ${patient.name}`;
+            return `
+                <div class="flex justify-end mb-6 space-x-3">
+                    <button class="bg-gray-200 text-gray-700 font-semibold px-4 py-2 rounded-lg hover:bg-gray-300 transition duration-200 flex items-center">
+                        <i data-lucide="file-text" class="w-5 h-5 mr-2"></i>
+                        Exportar Ficha
+                    </button>
+                    <button onclick="navigateTo(3)" class="bg-cyan-500 text-white font-semibold px-6 py-2 rounded-lg shadow-lg hover:bg-cyan-600 transition duration-200 flex items-center">
+                        <i data-lucide="stethoscope" class="w-5 h-5 mr-2"></i>
+                        Iniciar Consulta
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Panel Izquierdo (Fijo) - Datos Demográficos y Alergias -->
+                    <div class="lg:col-span-1 bg-white p-6 rounded-xl shadow-md border-t-4 border-cyan-500">
+                        <h3 class="text-xl font-semibold mb-4 border-b pb-2">Datos Clave</h3>
+                        <p class="mb-2"><span class="font-medium">ID Paciente:</span> ${patient.id}</p>
+                        <p class="mb-2"><span class="font-medium">DNI:</span> ${patient.dni}</p>
+                        <p class="mb-2"><span class="font-medium">Edad:</span> ${patient.age} años</p>
+                        <p class="mb-2"><span class="font-medium">F. Nacimiento:</span> ${patient.dob}</p>
+                        <p class="mb-4"><span class="font-medium">Tipo Sangre:</span> ${patient.bloodType}</p>
+
+                        <h3 class="text-xl font-semibold mb-4 mt-6 border-b pb-2 text-red-600">Alergias</h3>
+                        <ul class="list-disc list-inside space-y-1 text-red-600 font-medium bg-red-50 p-3 rounded-lg">
+                            ${patient.allergies.map(a => `<li>${a}</li>`).join('')}
+                        </ul>
+                    </div>
+
+                    <!-- Panel Derecho (Scrollable) - Historial Clínico -->
+                    <div class="lg:col-span-2 space-y-6">
+                        <!-- Medicación Actual -->
+                        <div class="bg-white p-6 rounded-xl shadow-md">
+                            <h3 class="text-xl font-semibold mb-4 flex items-center">
+                                <i data-lucide="pill" class="w-5 h-5 mr-2 text-cyan-500"></i> Medicación Actual
+                            </h3>
+                            <ul class="list-disc list-inside space-y-2">
+                                ${patient.medication.map(m => `<li>${m}</li>`).join('')}
+                            </ul>
+                        </div>
+
+                        <!-- Historial de Consultas Previas -->
+                        <div class="bg-white p-6 rounded-xl shadow-md">
+                            <h3 class="text-xl font-semibold mb-4 flex items-center">
+                                <i data-lucide="history" class="w-5 h-5 mr-2 text-cyan-500"></i> Consultas Previas
+                            </h3>
+                            <div class="space-y-4 max-h-96 custom-scroll overflow-y-auto pr-2">
+                                ${patient.consultations.map(c => `
+                                    <details class="group border border-gray-200 rounded-lg p-3">
+                                        <summary class="flex justify-between items-center cursor-pointer font-medium text-gray-700">
+                                            <span>Diagnóstico: <span class="text-cyan-600">${c.dx}</span> - ${c.date}</span>
+                                            <i data-lucide="chevron-down" class="w-5 h-5 transition-transform duration-300 group-open:rotate-180"></i>
+                                        </summary>
+                                        <div class="mt-3 text-sm text-gray-600 space-y-2 border-t pt-3">
+                                            <p><span class="font-medium">Tratamiento:</span> ${c.treatment || 'N/A'}</p>
+                                            <p><span class="font-medium">Observaciones:</span> ${c.obs || 'N/A'}</p>
+                                        </div>
+                                    </details>
+                                `).join('')}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- PANTALLA 3: REGISTRO DE ATENCIÓN ---
+        function renderConsultationForm() {
+            $('#screen-title').textContent = `Registro de Atención: ${state.patient.name}`;
+            return `
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <!-- TABS de Navegación del Formulario -->
+                    <div class="border-b border-gray-200 mb-6">
+                        <nav class="flex space-x-4" role="tablist">
+                            <button id="tab-motivo-btn" class="tab-button py-2 px-4 text-sm font-medium border-b-2 border-cyan-500 text-cyan-500" data-tab="motivo" role="tab">1. Motivo y Síntomas</button>
+                            <button id="tab-dx-btn" class="tab-button py-2 px-4 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-cyan-500 hover:border-cyan-500" data-tab="diagnostico" role="tab">2. Diagnóstico y Tratamiento</button>
+                        </nav>
+                    </div>
+
+                    <form id="consultation-form">
+                        <!-- PESTAÑA 1: Motivo y Síntomas -->
+                        <div id="tab-motivo" class="tab-content active">
+                            <div class="mb-4">
+                                <label for="motivo" class="block text-sm font-medium mb-2">Motivo de Consulta y Síntomas</label>
+                                <textarea id="motivo" rows="4" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-cyan-500 focus:border-cyan-500" placeholder="Escriba los síntomas principales y el motivo de la visita."></textarea>
+                            </div>
+                            <div class="mb-4">
+                                <label class="block text-sm font-medium mb-2">Síntomas Clave (Selección rápida)</label>
+                                <div class="flex flex-wrap gap-2">
+                                    <span class="inline-block bg-gray-100 text-gray-700 text-xs px-3 py-1 rounded-full border border-gray-300 cursor-pointer hover:bg-cyan-100">Fiebre</span>
+                                    <span class="inline-block bg-gray-100 text-gray-700 text-xs px-3 py-1 rounded-full border border-gray-300 cursor-pointer hover:bg-cyan-100">Dolor de Cabeza</span>
+                                    <span class="inline-block bg-gray-100 text-gray-700 text-xs px-3 py-1 rounded-full border border-gray-300 cursor-pointer hover:bg-cyan-100">Cansancio</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- PESTAÑA 2: Diagnóstico y Tratamiento -->
+                        <div id="tab-diagnostico" class="tab-content">
+                            <div class="mb-4">
+                                <label for="diagnostico" class="block text-sm font-medium mb-2">Diagnóstico (Obligatorio)</label>
+                                <input type="text" id="diagnostico" required class="w-full p-3 border border-gray-300 rounded-lg focus:ring-cyan-500 focus:border-cyan-500" placeholder="Ej: Neumonía, F20.0 (Autocompletado)">
+                                <p id="error-diagnostico" class="text-red-500 text-xs mt-1 hidden">Este campo es obligatorio.</p>
+                            </div>
+                            <div class="mb-4">
+                                <label for="tratamiento" class="block text-sm font-medium mb-2">Tratamiento / Medicación</label>
+                                <textarea id="tratamiento" rows="3" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-cyan-500 focus:border-cyan-500" placeholder="Ej: Amoxicilina 500mg, 1 cada 8 horas por 7 días."></textarea>
+                            </div>
+                            <div class="mb-4">
+                                <label for="estudios" class="block text-sm font-medium mb-2">Estudios Solicitados</label>
+                                <input type="text" id="estudios" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-cyan-500 focus:border-cyan-500" placeholder="Ej: Radiografía de Tórax, Análisis de Sangre.">
+                            </div>
+                            <div class="mb-4">
+                                <label for="observaciones" class="block text-sm font-medium mb-2">Observaciones / Comentarios</label>
+                                <textarea id="observaciones" rows="2" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-cyan-500 focus:border-cyan-500" placeholder="Comentarios adicionales para el historial."></textarea>
+                            </div>
+                        </div>
+
+                        <!-- CONTROLES DE FLUJO -->
+                        <div class="border-t pt-4 mt-6 flex justify-between items-center bg-gray-50 p-4 rounded-lg">
+                            <div class="space-y-3">
+                                <label class="flex items-center space-x-3 cursor-pointer">
+                                    <input type="checkbox" id="toggle-seguimiento" class="toggle-checkbox h-5 w-5 rounded text-cyan-500 focus:ring-cyan-500">
+                                    <span class="text-sm font-medium">Indicar Seguimiento (Agendar próximo turno)</span>
+                                </label>
+                                <label class="flex items-center space-x-3 cursor-pointer">
+                                    <input type="checkbox" id="toggle-derivacion" class="toggle-checkbox h-5 w-5 rounded text-cyan-500 focus:ring-cyan-500">
+                                    <span class="text-sm font-medium">Requerir Derivación (A otro especialista)</span>
+                                </label>
+                            </div>
+                            
+                            <!-- Botón de Guardar que dispara el flujo condicional -->
+                            <button type="submit" class="bg-cyan-500 text-white font-bold px-8 py-3 rounded-xl shadow-lg hover:bg-cyan-600 transition duration-200 flex items-center">
+                                <i data-lucide="save" class="w-5 h-5 mr-2"></i>
+                                Guardar y Finalizar Consulta
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            `;
+        }
+
+        // --- MODAL HANDLERS ---
+        function closeModal() {
+            $('#flow-modal').classList.remove('flex');
+            $('#flow-modal').classList.add('hidden');
+            $('#modal-content').innerHTML = '';
+        }
+
+        /** Muestra el modal de seguimiento (4) o derivación (5) */
+        function showFlowModal() {
+            const isFollowUp = $('#toggle-seguimiento')?.checked;
+            const isReferral = $('#toggle-derivacion')?.checked;
+
+            if (isFollowUp && isReferral) {
+                // Priorizar Derivación para el flujo, o manejar ambos
+                $('#modal-content').innerHTML = renderReferralModal(); // Mostrar Derivación primero
+            } else if (isReferral) {
+                $('#modal-content').innerHTML = renderReferralModal();
+            } else if (isFollowUp) {
+                $('#modal-content').innerHTML = renderFollowUpModal();
+            }
+
+            // Inicializar iconos y mostrar modal
+            lucide.createIcons();
+            $('#flow-modal').classList.remove('hidden');
+            $('#flow-modal').classList.add('flex');
+        }
+
+        // --- PANTALLA 4: MODAL DE SEGUIMIENTO ---
+        function renderFollowUpModal() {
+            return `
+                <div class="flex justify-between items-center pb-4 border-b">
+                    <h3 class="text-xl font-bold">Agendar Seguimiento para ${state.patient.name}</h3>
+                    <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600"><i data-lucide="x" class="w-6 h-6"></i></button>
+                </div>
+                <div class="py-4">
+                    <p class="text-sm text-gray-500 mb-4">Seleccione la fecha y hora para el próximo control.</p>
+                    
+                    <div class="mb-4">
+                        <label for="next-date" class="block text-sm font-medium mb-2">Fecha del Turno</label>
+                        <input type="date" id="next-date" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-cyan-500 focus:border-cyan-500">
+                    </div>
+
+                    <div class="mb-6">
+                        <label for="next-time" class="block text-sm font-medium mb-2">Hora del Turno</label>
+                        <input type="time" id="next-time" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-cyan-500 focus:border-cyan-500">
+                        <p class="text-xs text-green-600 mt-2 flex items-center">
+                            <i data-lucide="calendar-check" class="w-4 h-4 mr-1"></i> Próximo turno disponible: 2025-11-01, 09:00 AM
+                        </p>
+                    </div>
+                </div>
+                <div class="flex justify-end space-x-3">
+                    <button onclick="closeModal()" class="px-4 py-2 text-gray-600 font-semibold rounded-lg hover:bg-gray-100">Cancelar</button>
+                    <button onclick="handleFlowConfirm('Seguimiento')" class="bg-cyan-500 text-white font-semibold px-4 py-2 rounded-lg hover:bg-cyan-600">
+                        Confirmar Turno de Seguimiento
+                    </button>
+                </div>
+            `;
+        }
+
+        // --- PANTALLA 5: MODAL DE DERIVACIÓN ---
+        function renderReferralModal() {
+            return `
+                <div class="flex justify-between items-center pb-4 border-b">
+                    <h3 class="text-xl font-bold">Generar Solicitud de Derivación</h3>
+                    <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600"><i data-lucide="x" class="w-6 h-6"></i></button>
+                </div>
+                <div class="py-4">
+                    <div class="mb-4">
+                        <label for="specialty" class="block text-sm font-medium mb-2">Especialidad Requerida</label>
+                        <select id="specialty" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-cyan-500 focus:border-cyan-500">
+                            <option value="">Seleccionar Especialidad</option>
+                            <option>Neurología</option>
+                            <option>Cardiología</option>
+                            <option>Dermatología</option>
+                        </select>
+                    </div>
+                    <div class="mb-4">
+                        <label for="target-doctor" class="block text-sm font-medium mb-2">Médico Destino y Turnos Disponibles</label>
+                        <select id="target-doctor" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-cyan-500 focus:border-cyan-500">
+                            <option value="">Dr. A. García (Cardiología) - Próximo: Mañana 14:00</option>
+                            <option value="">Dra. L. Pérez (Cardiología) - Próximo: Hoy 17:00</option>
+                        </select>
+                    </div>
+                    <div class="mb-6">
+                        <label for="referral-reason" class="block text-sm font-medium mb-2">Motivo de Derivación (Obligatorio)</label>
+                        <textarea id="referral-reason" rows="3" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-cyan-500 focus:border-cyan-500" placeholder="Describa el motivo clínico de la derivación."></textarea>
+                    </div>
+                </div>
+                <div class="flex justify-end space-x-3">
+                    <button onclick="closeModal()" class="px-4 py-2 text-gray-600 font-semibold rounded-lg hover:bg-gray-100">Cancelar</button>
+                    <button onclick="handleFlowConfirm('Derivación')" class="bg-cyan-500 text-white font-semibold px-4 py-2 rounded-lg hover:bg-cyan-600">
+                        Confirmar Derivación y Agendar Turno
+                    </button>
+                </div>
+            `;
+        }
+
+        function handleFlowConfirm(type) {
+            closeModal();
+            showToast(`¡${type} confirmada! El paciente será notificado.`, 'success');
+            // Simular finalización de la consulta después del flujo condicional
+            showToast(`Ficha Médica de ${state.patient.name} actualizada con éxito.`, 'success');
+            navigateTo(1); // Volver al Dashboard
+        }
+        
+        // --- PANTALLA 6: FLUJO DE EMERGENCIA ---
+        function renderEmergencyFlow() {
+            return `
+                <div class="bg-white p-8 rounded-xl shadow-2xl border-l-4 border-red-500">
+                    <div class="flex items-center mb-6">
+                        <i data-lucide="siren" class="w-8 h-8 mr-4 text-red-500"></i>
+                        <h3 class="text-2xl font-bold text-red-700">Atención de Emergencia Requerida</h3>
+                    </div>
+                    <p class="text-gray-600 mb-6">Seleccione un médico disponible para asignar el turno de emergencia inmediatamente.</p>
+
+                    <div class="space-y-4">
+                        ${renderEmergencyDoctor({ name: 'Dra. Laura Soto', specialty: 'Medicina General', status: 'En Línea' })}
+                        ${renderEmergencyDoctor({ name: 'Dr. Hugo Salas', specialty: 'Traumatología', status: 'En Línea' })}
+                        ${renderEmergencyDoctor({ name: 'Dra. Elsa Ruiz', specialty: 'Pediatría', status: 'Ocupada (30min)' })}
+                    </div>
+
+                    <div class="mt-8 flex justify-end">
+                        <button onclick="navigateTo(1)" class="bg-gray-300 text-gray-700 font-semibold px-6 py-3 rounded-lg hover:bg-gray-400 transition duration-200">
+                            Cancelar y Volver
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderEmergencyDoctor(doc) {
+            const isAvailable = doc.status === 'En Línea';
+            return `
+                <div class="flex items-center justify-between p-4 bg-gray-50 rounded-lg shadow-sm border border-gray-200">
+                    <div>
+                        <p class="font-semibold">${doc.name}</p>
+                        <p class="text-sm text-gray-500">${doc.specialty}</p>
+                    </div>
+                    <div class="flex items-center space-x-4">
+                        <span class="text-sm font-medium ${isAvailable ? 'text-green-600' : 'text-orange-500'} flex items-center">
+                            <span class="w-2 h-2 rounded-full ${isAvailable ? 'bg-green-500' : 'bg-orange-500'} mr-2"></span>
+                            ${doc.status}
+                        </span>
+                        <button ${!isAvailable ? 'disabled' : ''} onclick="handleEmergencyAssignment('${doc.name}')" class="bg-red-500 text-white font-semibold px-4 py-2 rounded-lg ${isAvailable ? 'hover:bg-red-600' : 'opacity-50 cursor-not-allowed'} transition duration-200">
+                            Asignar Emergencia
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function handleEmergencyAssignment(doctorName) {
+            showToast(`Emergencia asignada a ${doctorName}. Redirigiendo a consulta...`, 'success', true);
+            setTimeout(() => navigateToPatientFile('P9876'), 2000); // Simular inicio de consulta (Isaac Newton)
+        }
+
+
+        // --- PANTALLA 7: HISTORIAL DE DERIVACIONES Y SEGUIMIENTOS ---
+        function renderActiveManagement() {
+            const activeCases = [
+                { id: 1, patient: 'Ada Lovelace', target: 'Dr. Salas (Traumatología)', reason: 'Fractura de cúbito', date: '2025-10-15', status: 'Pendiente de Confirmación', isMine: false },
+                { id: 2, patient: 'Galileo Galilei', target: 'Dr. J. Hernández (Yo)', reason: 'Revisión cardiológica', date: '2025-10-12', status: 'Pendiente de Confirmación', isMine: true },
+                { id: 3, patient: 'Nikola Tesla', target: 'Dra. Pérez (Cardiología)', reason: 'Arritmia detectada', date: '2025-10-01', status: 'Aceptado', isMine: false },
+                { id: 4, patient: 'Leonardo da Vinci', target: 'Dr. García (Oftalmología)', reason: 'Control visual post-operación', date: '2025-09-20', status: 'Completado', isMine: false },
+            ];
+
+            const getStatusBadge = (status) => {
+                let color = 'bg-gray-200 text-gray-700';
+                if (status === 'Pendiente de Confirmación') color = 'bg-orange-100 text-orange-700 border border-orange-300';
+                else if (status === 'Aceptado') color = 'bg-cyan-100 text-cyan-700 border border-cyan-300';
+                else if (status === 'Completado') color = 'bg-green-100 text-green-700 border border-green-300';
+                return `<span class="px-2 py-1 text-xs font-semibold rounded-full ${color}">${status}</span>`;
+            };
+
+            return `
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-xl font-semibold">Casos Activos: Derivaciones y Seguimientos</h3>
+                        <input type="text" placeholder="Filtrar por paciente..." class="p-2 border border-gray-300 rounded-lg">
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Paciente</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Médico Destino</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Motivo</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fecha Solicitud</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Estado</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200">
+                                ${activeCases.map(c => `
+                                    <tr>
+                                        <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${c.patient}</td>
+                                        <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-500">${c.target}</td>
+                                        <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-500">${c.reason}</td>
+                                        <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-500">${c.date}</td>
+                                        <td class="px-4 py-4 whitespace-nowrap">${getStatusBadge(c.status)}</td>
+                                        <td class="px-4 py-4 whitespace-nowrap text-sm font-medium">
+                                            ${c.isMine && c.status === 'Pendiente de Confirmación' ? `
+                                                <button onclick="confirmReferral(${c.id})" class="bg-green-500 text-white px-3 py-1 text-xs rounded-full hover:bg-green-600">
+                                                    Confirmar Recepción
+                                                </button>
+                                            ` : c.status === 'Aceptado' ? `
+                                                <button class="bg-cyan-500 text-white px-3 py-1 text-xs rounded-full opacity-75 cursor-not-allowed">
+                                                    Ver Detalle
+                                                </button>
+                                            ` : '—'}
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        function confirmReferral(id) {
+            state.pendingDerivations = Math.max(0, state.pendingDerivations - 1);
+            showToast(`Derivación #${id} confirmada. El caso pasa a estado ACTIVO.`, 'success');
+            navigateTo(7); // Recargar pantalla para reflejar el cambio
+        }
+
+        // --- PANTALLA 8: GESTIÓN DE TODOS LOS PACIENTES ---
+        function renderAllPatients() {
+            return `
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-xl font-semibold">Listado General de Pacientes (${state.allPatients.length} Registros)</h3>
+                        <input type="text" id="patient-management-search" placeholder="Buscar por Nombre, DNI o ID..." class="p-2 border border-gray-300 rounded-lg w-1/3">
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nombre Completo</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Edad</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">DNI</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Último Dx</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="patients-table-body" class="bg-white divide-y divide-gray-200">
+                                ${state.allPatients.map(p => `
+                                    <tr>
+                                        <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${p.id}</td>
+                                        <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-800">${p.name}</td>
+                                        <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-500">${p.age}</td>
+                                        <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-500">${p.dni}</td>
+                                        <td class="px-4 py-4 whitespace-nowrap text-sm text-cyan-600">${p.consultations[0] ? p.consultations[0].dx : 'N/A'}</td>
+                                        <td class="px-4 py-4 whitespace-nowrap text-sm font-medium space-x-2 flex">
+                                            <button onclick="showPatientDetailModal('${p.id}')" class="bg-cyan-100 text-cyan-700 px-3 py-1 text-xs rounded-full hover:bg-cyan-200 flex items-center space-x-1">
+                                                <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+                                                <span>Ver Ficha</span>
+                                            </button>
+                                            <button onclick="deletePatientConfirm('${p.name}', '${p.id}')" class="text-red-600 hover:text-red-800 px-3 py-1 text-xs rounded-full flex items-center space-x-1">
+                                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                                <span>Eliminar</span>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // --- MODAL DE DETALLE DE PACIENTE (P8) ---
+        function renderPatientDetailModal(patient) {
+            const allergiesHtml = patient.allergies.map(a => `<span class="inline-block bg-red-100 text-red-700 text-xs px-2 py-0.5 rounded-full">${a}</span>`).join(' ');
+            const lastConsultation = patient.consultations[0] || { date: 'N/A', dx: 'Sin registro' };
+
+            return `
+                <div class="flex justify-between items-center pb-4 border-b">
+                    <h3 class="text-xl font-bold">Ficha Clínica Resumida: ${patient.name}</h3>
+                    <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600"><i data-lucide="x" class="w-6 h-6"></i></button>
+                </div>
+                <div class="py-4 space-y-4">
+                    <div class="grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                            <p class="font-medium text-gray-500">ID / DNI</p>
+                            <p class="font-semibold">${patient.id} / ${patient.dni}</p>
+                        </div>
+                         <div>
+                            <p class="font-medium text-gray-500">Edad / F. Nacimiento</p>
+                            <p class="font-semibold">${patient.age} años (${patient.dob})</p>
+                        </div>
+                        <div>
+                            <p class="font-medium text-gray-500">Grupo Sanguíneo</p>
+                            <p class="font-semibold">${patient.bloodType}</p>
+                        </div>
+                        <div>
+                            <p class="font-medium text-gray-500">Última Consulta</p>
+                            <p class="font-semibold text-cyan-600">${lastConsultation.date} - ${lastConsultation.dx}</p>
+                        </div>
+                    </div>
+                    
+                    <div class="border-t pt-4">
+                        <p class="font-medium text-red-600 mb-2">Alergias</p>
+                        <div class="flex flex-wrap gap-2">
+                           ${allergiesHtml}
+                        </div>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center pt-4 border-t">
+                    <button onclick="deletePatientConfirm('${patient.name}', '${patient.id}');" class="text-red-600 font-semibold hover:text-red-800 flex items-center">
+                        <i data-lucide="trash-2" class="w-4 h-4 mr-1"></i> Eliminar Paciente
+                    </button>
+                    <button onclick="closeModal(); navigateToPatientFile('${patient.id}')" class="bg-cyan-500 text-white font-semibold px-4 py-2 rounded-lg hover:bg-cyan-600 flex items-center">
+                        <i data-lucide="file-text" class="w-5 h-5 mr-2"></i> Abrir Ficha Completa
+                    </button>
+                </div>
+            `;
+        }
+        
+        function showPatientDetailModal(patientId) {
+            const patientData = state.allPatients.find(p => p.id === patientId);
+            if (patientData) {
+                $('#modal-content').innerHTML = renderPatientDetailModal(patientData);
+                lucide.createIcons();
+                $('#flow-modal').classList.remove('hidden');
+                $('#flow-modal').classList.add('flex');
+            }
+        }
+        
+        function deletePatientConfirm(patientName, patientId) {
+            closeModal(); // Close any prior modal
+            
+            const modalHtml = `
+                <div class="flex justify-between items-center pb-4 border-b border-red-200">
+                    <h3 class="text-xl font-bold text-red-600">Confirmar Eliminación</h3>
+                    <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600"><i data-lucide="x" class="w-6 h-6"></i></button>
+                </div>
+                <div class="py-4">
+                    <p class="text-gray-700">¿Está seguro que desea eliminar la ficha completa del paciente **${patientName}** (ID: ${patientId})? Esta acción es irreversible.</p>
+                </div>
+                <div class="flex justify-end space-x-3 pt-4 border-t">
+                    <button onclick="closeModal()" class="px-4 py-2 text-gray-600 font-semibold rounded-lg hover:bg-gray-100">Cancelar</button>
+                    <button onclick="deletePatient('${patientId}')" class="bg-red-600 text-white font-semibold px-4 py-2 rounded-lg hover:bg-red-700">
+                        Sí, Eliminar Permanentemente
+                    </button>
+                </div>
+            `;
+            
+            $('#modal-content').innerHTML = modalHtml;
+            lucide.createIcons();
+            $('#flow-modal').classList.remove('hidden');
+            $('#flow-modal').classList.add('flex');
+        }
+
+        function deletePatient(patientId) {
+            state.allPatients = state.allPatients.filter(p => p.id !== patientId);
+            // Si el paciente eliminado era el "paciente actual" de la P2/P3, resetearlo o redirigir
+            if (state.patient.id === patientId) {
+                state.patient = state.allPatients[0] || {};
+            }
+            closeModal();
+            showToast(`Paciente ID ${patientId} eliminado con éxito.`, 'success');
+            // Recargar pantalla 8
+            navigateTo(8);
+        }
+
+        // --- EVENT HANDLERS / INITIALIZATION ---
+
+        function setupEventListeners() {
+            // Navegación por la Sidebar
+            $$('.nav-link').forEach(link => {
+                link.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    const screenId = parseInt(link.dataset.screen);
+                    if (screens[screenId]) {
+                        navigateTo(screenId);
+                    }
+                });
+            });
+
+            // Escuchar el evento de submit del formulario de consulta (P3)
+            $('#main-content').addEventListener('submit', function(e) {
+                if (state.currentScreen !== 3) return;
+                e.preventDefault();
+
+                const diagnosticoInput = $('#diagnostico');
+                const errorDiagnostico = $('#error-diagnostico');
+                
+                // Validación básica de Diagnóstico
+                if (!diagnosticoInput.value.trim()) {
+                    diagnosticoInput.classList.add('border-red-500');
+                    errorDiagnostico.classList.remove('hidden');
+                    // Cambiar a la pestaña de Diagnóstico si no está activa
+                    showTab('diagnostico'); 
+                    return;
+                } else {
+                    diagnosticoInput.classList.remove('border-red-500');
+                    errorDiagnostico.classList.add('hidden');
+                }
+
+                state.flow.indicateFollowUp = $('#toggle-seguimiento').checked;
+                state.flow.requireReferral = $('#toggle-derivacion').checked;
+
+                if (state.flow.indicateFollowUp || state.flow.requireReferral) {
+                    // Lanza el modal 4 o 5
+                    showFlowModal();
+                } else {
+                    // Finalizar y guardar sin flujo condicional
+                    showToast(`Ficha Médica de ${state.patient.name} actualizada con éxito.`, 'success');
+                    navigateTo(1);
+                }
+            });
+
+            // Manejo de Tabs en Pantalla 3
+            $('#main-content').addEventListener('click', function(e) {
+                if (e.target.classList.contains('tab-button')) {
+                    const tabName = e.target.dataset.tab;
+                    showTab(tabName);
+                }
+            });
+        }
+
+        function showTab(tabName) {
+            $$('.tab-content').forEach(content => content.classList.remove('active'));
+            $$('.tab-button').forEach(btn => {
+                btn.classList.remove('border-cyan-500', 'text-cyan-500');
+                btn.classList.add('border-transparent', 'text-gray-500');
+            });
+
+            $(`#tab-${tabName}`).classList.add('active');
+            $(`#tab-${tabName}-btn`).classList.add('border-cyan-500', 'text-cyan-500');
+            $(`#tab-${tabName}-btn`).classList.remove('border-transparent', 'text-gray-500');
+        }
+
+        // Inicialización de la aplicación
+        window.onload = function() {
+            navigateTo(1); // Inicia en el Dashboard
+            setupEventListeners();
+        };
+    </script>
+</body>
+</html>
